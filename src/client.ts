@@ -56,7 +56,6 @@ export class PayWayPartnerClient implements PayWayPartnerConfig {
       method: "POST",
       contentType: "application/json",
       headers: { "Content-Type": "application/json", referer: this.referer },
-      fields,
       body: fields,
     };
   }
@@ -75,35 +74,47 @@ export class PayWayPartnerClient implements PayWayPartnerConfig {
   }
 
   getMerchantByReference(register_ref: string): Promise<InquiryResponse> {
-    return execute(
-      this.buildPayload<InquiryResponse>(
-        "get-mc-credential-info",
-        { register_ref },
-        formatRequestTime(new Date()),
-      ),
+    const time = formatRequestTime(new Date());
+    const data = { register_ref };
+    const request = this.buildPayload<InquiryResponse>(
+      "get-mc-credential-info",
+      data,
+      time,
     );
+    console.log("Merchant inquiry request after hashing and encryption:", request);
+    return execute(request);
   }
 
   getMerchantByPublicKey(
     params: InquiryByPublicKeyParams,
   ): Promise<InquiryResponse> {
     const time = formatRequestTime(new Date());
+
     const proof = this.partner_id + params.merchant_key + time;
+    console.log("Merchant inquiry data before public key hashing:", {
+      partner_id: this.partner_id,
+      merchant_key: params.merchant_key,
+      request_time: time,
+      proof,
+      public_key: params.public_key,
+    });
     const data: Record<string, string> = {
       merchant_key: params.merchant_key,
       currency: params.currency,
       public_key_hash_encrypt: createHmac("sha512", params.public_key)
         .update(proof)
-        .digest("hex"),
+        .digest("hex")
+        .toUpperCase(),
     };
     if (params.rsa_public_key)
       data.rsa_public_key_hash_encrypt = encryptWithRSA(
         params.rsa_public_key,
         proof,
       );
-    return execute(
-      this.buildPayload<InquiryResponse>("get-mc-info", data, time),
-    );
+    console.log("Merchant inquiry data before encryption:", data);
+    const request = this.buildPayload<InquiryResponse>("get-mc-info", data, time);
+    console.log("Merchant inquiry request after hashing and encryption:", request);
+    return execute(request);
   }
 
   decryptInquiryData<T = MerchantInfo>(data: string, privateKey: string): T {

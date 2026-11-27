@@ -57,7 +57,7 @@ describe("partner SDK", () => {
     expect(url).toContain("/get-mc-info");
     const data = JSON.parse(decryptWithRSA(keys.privateKey, fields.request_data));
     const proof = config.partner_id + "EC0002" + fields.request_time;
-    expect(data.public_key_hash_encrypt).toBe(createHmac("sha512", "merchant-secret").update(proof).digest("hex"));
+    expect(data.public_key_hash_encrypt).toBe(createHmac("sha512", "merchant-secret").update(proof).digest("hex").toUpperCase());
     expect(decryptWithRSA(merchantKeys.privateKey, data.rsa_public_key_hash_encrypt)).toBe(proof);
     expect(data).not.toHaveProperty("public_key");
   });

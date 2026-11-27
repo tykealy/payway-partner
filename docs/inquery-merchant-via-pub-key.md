@@ -131,7 +131,7 @@ paths:
                     $data = [
                         'merchant_key' => 'EC0002', 
                         'currency' => 'USD', 
-                        'public_key_hash_encrypt' => hash_hmac('sha512', $hash_encrypt_string, $public_key),
+                        'public_key_hash_encrypt' => strtoupper(hash_hmac('sha512', $hash_encrypt_string, $public_key)),
                         'rsa_public_key_hash_encrypt' => opensslEncrypt($hash_encrypt_string, $rsa_public_key)
                     ];
 

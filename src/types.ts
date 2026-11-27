@@ -38,7 +38,6 @@ export interface PayloadBuilderResponse<T = PartnerResponse> {
   method: "POST";
   contentType: "application/json";
   headers: Record<string, string>;
-  fields: PartnerRequestFields;
   body: PartnerRequestFields;
   readonly __response?: T;
 }
