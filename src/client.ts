@@ -16,19 +16,35 @@ import type {
 
 export class PayWayPartnerClient implements PayWayPartnerConfig {
   readonly base_url: string;
+  readonly #endpoint: string;
   readonly partner_id: string;
-  readonly partner_key: string;
+  readonly #partnerKey: string;
   readonly rsa_public_key: string;
   readonly referer: string;
   readonly hash_encoding: "hex" | "base64";
 
   constructor(config: PayWayPartnerConfig) {
-    this.base_url = config.base_url;
+    const baseUrl = config.base_url;
+    let url: URL;
+    try {
+      url = new URL(baseUrl);
+    } catch {
+      throw new Error("PayWay base_url must be a valid HTTPS URL");
+    }
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+      throw new Error("PayWay base_url must use HTTPS without credentials, a query, or a fragment");
+    }
+    this.base_url = baseUrl;
+    this.#endpoint = `${url.origin}${url.pathname.replace(/\/+$/, "")}/api/merchant-portal/online-self-activation`;
     this.partner_id = config.partner_id;
-    this.partner_key = config.partner_key;
+    this.#partnerKey = config.partner_key;
     this.rsa_public_key = config.rsa_public_key;
     this.referer = config.referer;
     this.hash_encoding = config.hash_encoding ?? "hex";
+  }
+
+  get partner_key(): string {
+    return this.#partnerKey;
   }
 
   private buildPayload<T extends PartnerResponse>(
@@ -41,7 +57,7 @@ export class PayWayPartnerClient implements PayWayPartnerConfig {
       this.rsa_public_key,
       JSON.stringify(data),
     );
-    const hash = createHmac("sha256", this.partner_key)
+    const hash = createHmac("sha256", this.#partnerKey)
       .update(this.partner_id + request_data + requestTime)
       .digest(this.hash_encoding);
     const fields: PartnerRequestFields = {
@@ -52,7 +68,7 @@ export class PayWayPartnerClient implements PayWayPartnerConfig {
     };
     if (referenceId !== undefined) fields.reference_id = referenceId;
     return {
-      url: `${this.base_url.replace(/\/+$/, "")}/api/merchant-portal/online-self-activation/${path}`,
+      url: `${this.#endpoint}/${path}`,
       method: "POST",
       contentType: "application/json",
       headers: { "Content-Type": "application/json", referer: this.referer },
@@ -81,7 +97,6 @@ export class PayWayPartnerClient implements PayWayPartnerConfig {
       data,
       time,
     );
-    console.log("Merchant inquiry request after hashing and encryption:", request);
     return execute(request);
   }
 
@@ -91,13 +106,6 @@ export class PayWayPartnerClient implements PayWayPartnerConfig {
     const time = formatRequestTime(new Date());
 
     const proof = this.partner_id + params.merchant_key + time;
-    console.log("Merchant inquiry data before public key hashing:", {
-      partner_id: this.partner_id,
-      merchant_key: params.merchant_key,
-      request_time: time,
-      proof,
-      public_key: params.public_key,
-    });
     const data: Record<string, string> = {
       merchant_key: params.merchant_key,
       currency: params.currency,
@@ -111,9 +119,7 @@ export class PayWayPartnerClient implements PayWayPartnerConfig {
         params.rsa_public_key,
         proof,
       );
-    console.log("Merchant inquiry data before encryption:", data);
     const request = this.buildPayload<InquiryResponse>("get-mc-info", data, time);
-    console.log("Merchant inquiry request after hashing and encryption:", request);
     return execute(request);
   }
 

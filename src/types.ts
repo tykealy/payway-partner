@@ -21,6 +21,7 @@ export interface RegisterMerchantParams {
 export interface InquiryByPublicKeyParams {
   merchant_key: string;
   currency: Currency;
+  /** Merchant API signing secret, despite the PayWay field name. */
   public_key: string;
   rsa_public_key?: string;
 }

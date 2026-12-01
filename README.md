@@ -20,7 +20,7 @@ const client = new PayWayPartnerClient({
 });
 ```
 
-The public key above is the ABA RSA public key used to encrypt requests. Keep the partner key and private keys on your server. The referer must match the domain whitelisted by ABA.
+The public key above is the ABA RSA public key used to encrypt requests. Keep the partner key and private keys on your server. Set `base_url` to a trusted ABA HTTPS endpoint; redirects are rejected. The referer must match the domain whitelisted by ABA.
 
 Requests use hex-encoded HMAC-SHA256, matching the PHP examples and sample hashes in the Partner API documentation. Set `hash_encoding: "base64"` in the configuration if ABA requires the Base64 encoding described elsewhere in those docs.
 
@@ -36,10 +36,9 @@ const result = await client.registerMerchant({
   merchant_type: 1,
 });
 
-if (result.status.code === "00") console.log(result.url);
 ```
 
-Use a unique `register_ref` for each registration. For native apps, `redirect_url` can instead be an object containing `ios_scheme` and `android_scheme`.
+Use a unique `register_ref` for each registration. On success, use `result.url` to send the merchant to the registration page. Do not log the URL or `result.token`: they contain the registration session token. For native apps, `redirect_url` can instead be an object containing `ios_scheme` and `android_scheme`.
 
 ## Inquire by registration reference
 
@@ -50,11 +49,12 @@ if (response.status.code === "00" && response.data) {
     response.data,
     process.env.PARTNER_RSA_PRIVATE_KEY!,
   );
-  console.log(details);
 }
 ```
 
 ## Inquire by merchant public key
+
+Despite its name, `public_key` is the merchant API signing secret. Keep it server-side and out of logs. It is distinct from the optional `rsa_public_key`.
 
 ```ts
 const response = await client.getMerchantByPublicKey({
@@ -66,13 +66,14 @@ const response = await client.getMerchantByPublicKey({
 
 if (response.status.code === "00" && response.data) {
   const merchant = client.decryptInquiryData(response.data, process.env.PARTNER_RSA_PRIVATE_KEY!);
-  console.log(merchant.outlet_name, merchant.enabled_payment_methods);
 }
 ```
 
-`decryptInquiryData` defaults to the documented `MerchantInfo` shape; provide a type argument for other response formats. Decryption requires a Node.js/OpenSSL build that supports RSA PKCS#1 v1.5 private decryption. PayWay application errors are returned in `status`; non-2xx HTTP responses throw `PayWayAPIError` with `status`, `statusText` and `body`.
+`decryptInquiryData` defaults to the documented `MerchantInfo` shape; provide a type argument for other response formats. Only decrypt data from trusted PayWay responses, and keep decrypted responses and decryption error details out of logs and client-facing errors. Decryption requires a Node.js/OpenSSL build that supports RSA PKCS#1 v1.5 private decryption with implicit rejection.
 
-Inquiry requests log their preparation, request, and response stages to the console, with an `inquiry_id` to correlate events. Configure `logger: (event, details) => ...` to use your own logger, or `logger: false` to disable these logs. Keys and encrypted request data are not included.
+Requests time out after 30 seconds and response bodies are limited to 1 MiB. PayWay application errors are returned in `status`; non-2xx HTTP responses within these limits throw `PayWayAPIError`. Its `statusText` and `body` remain available for explicit inspection but may contain sensitive upstream data. Log the HTTP `status` instead.
+
+If you ran merchant inquiries with `0.1.1`, restrict access to the affected logs and rotate the merchant signing keys used by those inquiries. Upgrading does not remove keys from existing logs.
 
 ## Development
 
